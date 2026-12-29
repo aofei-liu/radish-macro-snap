@@ -1,0 +1,106 @@
+name: Radish Daily Menu & GitHub Pages Deploy
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Mon-Fri at 16:00 UTC (8:00 AM PST / 9:00 AM PDT)
+    # Note: change to "0 15 * * 1-5" if you prefer 8:00 AM PDT during summer.
+    - cron: "0 16 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      use_cache:
+        description: "Opt in to local nutrition cache (default false = always live)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Secret leak check (source)
+        run: python -m src.secret_check .
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Refresh nutrition map snapshot (best effort)
+        continue-on-error: true
+        run: python -m src.refresh_map --out data/radish_nutrition_map.json
+
+      - name: Refresh today's live menu and macros
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          CACHE_FLAG=""
+          if [ "${{ github.event.inputs.use_cache }}" = "true" ]; then
+            CACHE_FLAG="--use-cache"
+          fi
+          python -m src.service refresh $CACHE_FLAG
+
+      - name: Assemble GitHub Pages bundle (_site)
+        run: |
+          rm -rf _site
+          mkdir -p _site/output _site/data
+          cp -r web/* _site/
+          touch _site/.nojekyll
+          if [ -f output/today.json ]; then
+            cp output/today.json _site/output/today.json
+          else
+            echo '{"schema_version":"1.0","date":"'$(date -u +%Y-%m-%d)'","lunch_window":"11:30 AM - 1:30 PM","source_url":"https://www.myradish.com/czi-menu","generated_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","status":"empty","data_source":"live","map_source":"seed_fallback","summary":{"total":0,"parsed":0,"cached":0,"needs_auth":0,"unmapped_dish":0,"ambiguous_match":0,"parse_error":0},"items":[]}' > _site/output/today.json
+          fi
+          if [ -f data/radish_nutrition_map.json ]; then
+            cp data/radish_nutrition_map.json _site/data/radish_nutrition_map.json
+          fi
+
+      - name: Secret leak check (built Pages site)
+        run: python -m src.secret_check _site
+
+      - name: Upload today.json artifact
+        if: ${{ hashFiles('output/today.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: radish-today-json
+          path: output/today.json
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,14 @@
+.git
+.github
+__pycache__
+*.pyc
+.venv
+venv
+tests
+output
+data/images
+data/nutrition_cache.json
+radish_automation_handoff.md
+radish_nutritrion_map.json
+.env
+.DS_Store
