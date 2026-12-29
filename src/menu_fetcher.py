@@ -110,12 +110,27 @@ def _is_noise_line(line: str) -> bool:
         "follow us",
         "copyright",
         "menu items may contain",
+        "loading menu data",
+        "we would love to hear",
+        "share feedback",
+        "have questions",
+        "reach out to our team",
+        "learn more about",
+        "our approach",
+        "meet the team",
+        "food for the future of work",
+        "@myradish.com",
+        "account manager",
+        "chef de cuisine",
+        "sous chef",
     )
     if len(line) < 3 or len(line) > 180:
         return True
     if any(phrase in low for phrase in noise_phrases):
         return True
-    if low in {"home", "menu", "about", "catering", "nutrition", "lunch", "dinner", "cart", "login"}:
+    if re.match(r"^lunch\s*:\s*\d{1,2}:\d{2}", low):
+        return True
+    if low in {"home", "menu", "about", "catering", "nutrition", "lunch", "dinner", "cart", "login", "view"}:
         return True
     return False
 
@@ -247,12 +262,60 @@ def parse_menu_html(
     )
 
 
+def fetch_today_menu_via_playwright(
+    url: str = MENU_URL,
+    *,
+    timeout: float = 45.0,
+    storage_state_path: Optional[str] = None,
+) -> ParsedMenu:
+    """Render client-side JS on /czi-menu using Playwright and wait for menu data to load."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        kwargs: dict[str, object] = {}
+        if storage_state_path:
+            kwargs["storage_state"] = storage_state_path
+        context = browser.new_context(**kwargs)
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
+        # Wait for the JS loader placeholder ("Loading menu data...") to clear
+        try:
+            page.wait_for_function(
+                """() => {
+                    const t = (document.body?.innerText || '').toLowerCase();
+                    return t.length > 0 && !t.includes('loading menu data');
+                }""",
+                timeout=25000,
+            )
+        except Exception:  # noqa: BLE001
+            # Give late fetches a brief grace window even if wording changes
+            page.wait_for_timeout(4000)
+        try:
+            page.wait_for_load_state("networkidle", timeout=10000)
+        except Exception:  # noqa: BLE001
+            pass
+        html = page.content()
+        final_url = page.url
+        browser.close()
+    return parse_menu_html(html, source_url=final_url)
+
+
 def fetch_today_menu(
     url: str = MENU_URL,
     *,
     timeout: float = 20.0,
+    allow_playwright_fallback: bool = False,
 ) -> ParsedMenu:
     """Fetch https://www.myradish.com/czi-menu and parse today's dishes."""
+    if allow_playwright_fallback:
+        try:
+            rendered = fetch_today_menu_via_playwright(url, timeout=max(timeout, 45.0))
+            if rendered.items:
+                return rendered
+        except ImportError:
+            pass
+
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -265,4 +328,8 @@ def fetch_today_menu(
     with httpx.Client(follow_redirects=True, timeout=timeout, headers=headers) as client:
         resp = client.get(url)
         resp.raise_for_status()
-        return parse_menu_html(resp.text, source_url=str(resp.url))
+        needs_js = "loading menu data" in resp.text.lower()
+        parsed = parse_menu_html(resp.text, source_url=str(resp.url))
+        if (needs_js or not parsed.items) and allow_playwright_fallback:
+            return fetch_today_menu_via_playwright(url, timeout=max(timeout, 45.0))
+        return parsed

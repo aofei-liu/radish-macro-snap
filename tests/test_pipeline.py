@@ -84,6 +84,17 @@ class TestMatcher(unittest.TestCase):
         hit = real_matcher.match("BBQ Pulled Pork Sandwich")
         self.assertEqual(hit.file_id, "1hvew1-hfZ5SsYItIBUFENw10RFmeDhIh")
 
+        # Real Dec 2026 Radish menu dishes:
+        pork = real_matcher.match("Peruvian Grilled Pork Loin")
+        self.assertIsNotNone(pork.file_id)
+        self.assertIn("Peruvian Grilled Pork Loin", pork.matched_name or "")
+
+        favetta = real_matcher.match("Favetta Mushroom & Eggplant Bolognese over Polenta Cakes")
+        self.assertEqual(favetta.confidence, "normalized")
+
+        falafel = real_matcher.match("Chef Brandon Rosen English Pea Falafel with Quinoa Salad")
+        self.assertEqual(falafel.confidence, "normalized")
+
 
 class TestImageValidation(unittest.TestCase):
     def test_png_magic_bytes_and_format(self) -> None:
@@ -201,6 +212,26 @@ class TestMenuParserAndRefresh(unittest.TestCase):
         self.assertEqual(parsed.items[0].dish_name, "Cuban Mojo Chicken")
         self.assertEqual(parsed.items[0].dietary_tags, ["GF", "DF"])
         self.assertEqual(parsed.items[2].station, "FAST FARE")
+
+    def test_menu_html_filters_radish_loader_and_team_boilerplate(self) -> None:
+        html = """
+        <html><body><main>
+          <p>We would love to hear about your experience!</p>
+          <p>Share Feedback</p>
+          <p>Lunch: 11:30am–1:30pm</p>
+          <p>Loading menu data...</p>
+          <p>Have questions? Reach out to our team!</p>
+          <p>Learn more about Our Approach →</p>
+          <p>Meet the Team</p>
+          <p>Account Manager</p>
+          <p>molly@myradish.com</p>
+          <p>Chef de Cuisine</p>
+          <p>Sous Chef</p>
+          <p>food for the future of work</p>
+        </main></body></html>
+        """
+        parsed = parse_menu_html(html)
+        self.assertEqual(parsed.items, [])
 
     def test_refresh_today_uses_cache_and_marks_unmapped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -147,7 +147,15 @@ def refresh_via_playwright(
             kwargs["storage_state"] = str(storage_state_path)
         context = browser.new_context(**kwargs)
         page = context.new_page()
-        page.goto(NUTRITIONAL_INFO_URL, wait_until="networkidle", timeout=45000)
+        page.goto(NUTRITIONAL_INFO_URL, wait_until="domcontentloaded", timeout=45000)
+        try:
+            page.wait_for_selector('a[href*="drive.google.com"], [data-href*="drive.google.com"]', timeout=20000)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            page.wait_for_load_state("networkidle", timeout=10000)
+        except Exception:  # noqa: BLE001
+            pass
 
         extracted: dict[str, str] = page.evaluate(
             """() => {
@@ -177,6 +185,8 @@ def refresh_via_playwright(
             cleaned[clean_k] = v
 
     sorted_map = dict(sorted(cleaned.items()))
+    if not sorted_map:
+        raise ValueError("Playwright extracted 0 Drive mappings from /nutritional-info; refusing to overwrite map.")
     if output_path is not None:
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)

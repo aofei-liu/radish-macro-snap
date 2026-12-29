@@ -53,9 +53,21 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}
+
+      - name: Install Playwright Chromium
+        continue-on-error: true
+        run: |
+          pip install playwright
+          playwright install chromium
+
       - name: Refresh nutrition map snapshot (best effort)
         continue-on-error: true
-        run: python -m src.refresh_map --out data/radish_nutrition_map.json
+        run: python -m src.refresh_map --out data/radish_nutrition_map.json --playwright
 
       - name: Refresh today's live menu and macros
         continue-on-error: true
@@ -66,7 +78,7 @@ jobs:
           if [ "${{ github.event.inputs.use_cache }}" = "true" ]; then
             CACHE_FLAG="--use-cache"
           fi
-          python -m src.service refresh $CACHE_FLAG
+          python -m src.service refresh --playwright $CACHE_FLAG
 
       - name: Assemble GitHub Pages bundle (_site)
         run: |

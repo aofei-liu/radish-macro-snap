@@ -91,10 +91,14 @@ def _token_set_score(a: str, b: str) -> float:
     union = len(ta | tb) or 1
     jaccard = inter / union
     containment = inter / max(1, min(len(ta), len(tb)))
-    # Favor high containment only when the shorter string is substantial
+    # Favor high containment when the shorter dish name is substantial (e.g.
+    # menu title "Peruvian Grilled Pork Loin" matching full plated map name
+    # "Peruvian Grilled Pork Loin With Steamed Rice And Grilled Broccolini").
     bonus = 0.0
     if min(len(ta), len(tb)) >= 2 and containment == 1.0:
         bonus = 0.08
+    if min(len(ta), len(tb)) >= 3 and (a.startswith(b + " ") or b.startswith(a + " ")):
+        bonus = max(bonus, 0.24)
     return min(1.0, 0.55 * seq + 0.45 * jaccard + bonus)
 
 

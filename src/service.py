@@ -137,7 +137,11 @@ def refresh_today(
     today_str = datetime.now(PACIFIC_TZ).strftime("%Y-%m-%d")
 
     try:
-        menu = menu_override if menu_override is not None else fetch_today_menu()
+        menu = (
+            menu_override
+            if menu_override is not None
+            else fetch_today_menu(allow_playwright_fallback=allow_playwright_fallback)
+        )
     except Exception as exc:  # noqa: BLE001
         out = DailyMenuOutput(
             date=today_str,
