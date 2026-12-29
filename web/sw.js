@@ -1,4 +1,4 @@
-const CACHE_NAME = "radish-macro-snap-v2";
+const CACHE_NAME = "radish-macro-snap-v3";
 const APP_SHELL = [
   "./",
   "./index.html",

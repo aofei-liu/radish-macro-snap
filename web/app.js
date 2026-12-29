@@ -8,7 +8,7 @@ const STORAGE_KEYS = {
 
 const DEFAULT_SETTINGS = {
   apiKey: "",
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   backendUrl: "",
   goals: { calories: 2000, protein_g: 150, total_carbs_g: 200, total_fat_g: 65 },
 };
@@ -44,7 +44,12 @@ function loadJson(key, fallback) {
     const raw = localStorage.getItem(key);
     if (!raw) return structuredClone(fallback);
     const parsed = JSON.parse(raw);
-    return { ...structuredClone(fallback), ...parsed };
+    const merged = { ...structuredClone(fallback), ...parsed };
+    // Auto-migrate deprecated Gemini 2.x models saved in older sessions
+    if (key === STORAGE_KEYS.settings && /^gemini-2\./i.test(merged.model || "")) {
+      merged.model = DEFAULT_SETTINGS.model;
+    }
+    return merged;
   } catch {
     return structuredClone(fallback);
   }
@@ -996,7 +1001,7 @@ function downloadBlob(content, filename, mime) {
 // --- Settings ---
 function hydrateSettingsForm() {
   document.getElementById("setting-api-key").value = state.settings.apiKey || "";
-  document.getElementById("setting-model").value = state.settings.model || "gemini-2.5-flash";
+  document.getElementById("setting-model").value = state.settings.model || "gemini-3.5-flash-lite";
   document.getElementById("setting-backend-url").value = state.settings.backendUrl || "";
   document.getElementById("goal-cal").value = state.settings.goals.calories;
   document.getElementById("goal-pro").value = state.settings.goals.protein_g;

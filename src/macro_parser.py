@@ -13,7 +13,7 @@ from typing import Callable, Optional
 from .schemas import NutritionFacts
 
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 EXTRACTION_PROMPT = """Extract the Nutrition Facts label from this image into strict JSON.
 Return ONLY a JSON object with these exact keys (use null if not visible on the label):
